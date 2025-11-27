@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-M">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- 引入 8-bit 像素字体 -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    
+    <title>鸡腿大王喵大冒险</title>
+    <style>
+        /* * 8-bit 像素风格 CSS */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #60a5fa; 
+            overflow: hidden;
+            font-family: 'Press Start 2P', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            image-rendering: pixelated;
+        }
+        #game-container {
+            /* 强制填满屏幕，解决移动端地址栏遮挡问题 */
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #60a5fa; 
+        }
+        canvas { display: block; }
+        
+        /* UI */
+        .ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+
+        #hud {
+            padding: 15px 25px;
+            display: flex; justify-content: space-between;
+            font-size: 18px;
+            color: #FFF;
+            text-shadow: 3px 3px 0 #000;
+        }
+        
+        /* 新增距离 HUD 样式 - 调整 top 位置 */
+        #distance-hud {
+            position: absolute;
+            top: 70px; /* 从 15px 调整到 70px, 避免遮挡顶部 HUD */
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 5px 15px;
+            background: rgba(0, 0, 0, 0.4);
+            color: #FFD700;
+            font-size: 14px;
+            border: 2px solid #FFF;
+            box-shadow: 3px 3px 0 #000;
+        }
+
+        /* 移动端控制 */
+        #mobile-controls {
+            display: none; pointer-events: auto;
+            width: 100%; height: 140px; /*稍微增高以防误触*/
+            padding-bottom: 30px; box-sizing: border-box; opacity: 0.8;
+        }
+        @media (hover: none) and (pointer: coarse) {
+            #mobile-controls { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 30px 30px 30px; }
+        }
+        .btn-group { display: flex; gap: 20px; }
+        .control-btn {
+            width: 70px; height: 70px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 4px solid #FFF; border-bottom: 8px solid #DDD;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 30px; color: white;
+            box-shadow: 0 4px 0 #000;
+        }
+        .control-btn:active, .control-btn.active { transform: translateY(4px); border-bottom-width: 4px; box-shadow: none; }
+
+        /* 菜单 - 像素风重制 */
+        #menu-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(30, 30, 40, 0.95);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; pointer-events: auto; z-index: 100;
+            text-align: center; transition: opacity 0.3s;
+        }
+
+        .menu-box {
+            background: #4a4a5a;
+            border: 4px solid #FFF;
+            padding: 20px;
+            max-width: 90%;
+            box-shadow: 10px 10px 0 #000;
+            display: flex; flex-direction: column; align-items: center;
+            gap: 15px;
+        }
+
+        h1 {
+            font-size: 20px; color: #FFD700;
+            text-shadow: 3px 3px 0 #000;
+            margin: 0;
+            line-height: 1.5;
+        }
+        
+        .desc-text {
+            font-size: 10px; color: #CCC; line-height: 1.8;
+            background: rgba(0,0,0,0.3); padding: 10px; border-radius: 4px;
+            max-width: 320px;
+            text-align: left;
+        }
+
+        /* 自定义球部分 */
+        .custom-section {
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+            margin-top: 10px; padding: 15px;
+            background: rgba(0,0,0,0.2); border: 2px dashed #888;
+            width: 100%; box-sizing: border-box;
+        }
+        
+        #preview-container {
+            width: 80px; height: 80px; /* CSS显示大小 */
+            border: 4px solid #FFF; border-radius: 50%;
+            overflow: hidden; background: #87CEEB;
+            position: relative;
+            box-shadow: 0 0 4px 4px rgba(0,0,0,0.5);
+        }
+        /* 增加 Canvas 内部分辨率到 300x300 以保证清晰度 */
+        #preview-canvas { width: 100%; height: 100%; object-fit: cover; }
+        
+        .upload-btn-wrapper { position: relative; overflow: hidden; display: inline-block; }
+        .btn-upload {
+            border: 2px solid #FFF; color: #FFF; background-color: #333;
+            padding: 8px 15px; font-family: inherit; font-size: 10px; cursor: pointer;
+        }
+        .upload-btn-wrapper input[type=file] {
+            font-size: 100px; position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer;
+        }
+
+        .start-btn {
+            padding: 15px 40px;
+            background: #4CAF50; border: 4px solid #FFF;
+            color: white; font-size: 18px; cursor: pointer; 
+            border-bottom: 8px solid #2E7D32;
+            text-shadow: 2px 2px 0 #000;
+            margin-top: 10px;
+            font-family: inherit;
+        }
+        .start-btn:active { transform: translateY(4px); border-bottom-width: 4px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="ui-layer">
+        <div id="distance-hud">距离: <span id="distance">0 M</span></div>
+
+        <div id="hud">
+            <div>🍔 <span id="fish-count">0</span></div> 
+            <div>🌟 <span id="score">0</span></div>
+            <div>❤ <span id="lives">3</span></div>
+        </div>
+
+        <div id="mobile-controls">
+            <div class="btn-group">
+                <div class="control-btn" id="btn-left">◀</div>
+                <div class="control-btn" id="btn-right">▶</div>
+            </div>
+            <div class="btn-group">
+                <div class="control-btn" id="btn-down" style="background: rgba(200, 0, 0, 0.5);">▼</div> 
+                <div class="control-btn" id="btn-jump" style="background: rgba(255, 165, 0, 0.5);">▲</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="menu-overlay">
+        <div class="menu-box">
+            <h1>🍗 鸡腿大王喵大冒险 🍗</h1>
+            
+            <div class="desc-text">
+                1. 躲避天花板尖刺，小心地上的💩！<br>
+                2. 吃🍗变身无敌彩虹球冲刺！<br>
+                3. <span style="color: #FFD700;">吃🥫和🐟可以变大！</span><br>
+                4. <span style="color: #FF6347;">不要让黄色的手抓住你！</span><br>
+                5. <span style="color: #7FFF00;">每前进200米有奖励关!</span>
+            </div>
+
+            <div class="custom-section">
+                <div style="font-size: 10px; margin-bottom: 5px;">自定义你的球球</div>
+                <div id="preview-container">
+                    <!-- 提高内部分辨率到 300x300 以保证清晰度 -->
+                    <canvas id="preview-canvas" width="300" height="300"></canvas>
+                </div>
+                <div class="upload-btn-wrapper">
+                    <button class="btn-upload">上传图片</button>
+                    <input type="file" id="upload-input" accept="image/*" />
+                </div>
+            </div>
+
+            <button class="start-btn" id="start-btn">开始游戏</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * 鸡腿大王喵大冒险 (追逐手初始化最终修复 V11)
+ * * 修复了追逐手一直在屏幕外的问题。现在它会紧紧跟随在玩家身后！
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+// 全局像素化，但对自定义图片特殊处理
+ctx.imageSmoothingEnabled = false;
+
+// 游戏配置
+const TILE_SIZE = 40;
+const GRAVITY = 0.6;
+const FRICTION = 0.82;
+const JUMP_FORCE = -16.5; 
+const SPEED = 5; // 基础速度
+
+// 距离和奖励配置
+const DISTANCE_TO_REWARD = 8000; 
+const REWARD_LENGTH = 600; // 600 像素 ≈ 3秒游戏时间
+let totalDistance = 0; // 记录总移动距离 (像素)
+let distanceSinceLastReward = 0; // 记录上次奖励后的移动距离
+let isRewardMode = false; // 是否处于奖励模式
+let rewardEndDistance = 0; // 奖励模式结束时的 X 坐标
+
+// 游戏状态
+let gameState = 'MENU';
+let animationId = null;
+let customPlayerImg = null; // 存储用户上传的图片
+
+// 摄像机
+const camera = { x: 0, y: 0 };
+const keys = { right: false, left: false, up: false, down: false };
+const keysJustPressed = { up: false, down: false };
+
+// 资源颜色
+const ASSETS = {
+    ground: '#784830', grass: '#50a840', brick: '#b85030', brick_shadow: '#803820',
+    mystery: '#f8d050', mystery_shadow: '#e0a040', used_box: '#a0a0a0', used_box_shadow: '#606060',
+    spike: '#d0d0d0'
+};
+
+// 地图生成状态
+let generatedCols = new Set(); 
+let platformY = TILE_SIZE * 14; 
+let platformLength = 0; 
+let gapLength = 0; 
+const SPIKE_Y = TILE_SIZE * 4; 
+const CHUNK_AHEAD = TILE_SIZE * 30; 
+let currentGroundY = TILE_SIZE * 18; // 地面Y坐标
+
+// 游戏对象
+let player;
+let tiles = [];
+let items = [];
+let enemies = [];
+let particles = [];
+let chaserHand;
+let score = 0;
+let lives = 3;
+let foodValue = 0; 
+let frameCount = 0;
+
+// 音效系统
+const AudioSys = {
+    ctx: null,
+    init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+    play(type) {
+        if (!this.ctx) return;
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        
+        if (type === 'jump') {
+            osc.type = 'square'; osc.frequency.setValueAtTime(300, t); osc.frequency.linearRampToValueAtTime(600, t + 0.08);
+            gain.gain.setValueAtTime(0.05, t); gain.gain.linearRampToValueAtTime(0, t + 0.08);
+            osc.start(t); osc.stop(t + 0.08);
+        } else if (type === 'hit') {
+            const bufferSize = this.ctx.sampleRate * 0.15;
+            const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            const noise = this.ctx.createBufferSource();
+            noise.buffer = buffer;
+            const nGain = this.ctx.createGain();
+            nGain.gain.setValueAtTime(0.1, t); nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+            noise.connect(nGain); nGain.connect(this.ctx.destination);
+            noise.start(t); noise.stop(t + 0.15);
+        } else if (type === 'powerup') {
+            osc.type = 'square'; gain.gain.setValueAtTime(0.1, t); gain.gain.linearRampToValueAtTime(0, t + 0.3);
+            osc.frequency.setValueAtTime(400, t); osc.frequency.setValueAtTime(600, t + 0.1); osc.frequency.setValueAtTime(800, t + 0.2);
+            osc.start(t); osc.stop(t + 0.3);
+        } else {
+            osc.type = 'square'; osc.frequency.setValueAtTime(1200, t);
+            gain.gain.setValueAtTime(0.08, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+            osc.start(t); osc.stop(t + 0.1);
+        }
+    }
+};
+
+// 绘制工具
+const PixelDrawer = {
+    drawItem: (ctx, type) => {
+        // ... (绘制道具逻辑不变)
+        if (type === 'can') {
+            ctx.fillStyle = '#B0B0B0'; ctx.fillRect(4, 4, 22, 26);
+            ctx.fillStyle = '#D0D0D0'; ctx.fillRect(6, 6, 18, 4);
+            ctx.fillStyle = '#808080'; ctx.fillRect(4, 12, 22, 12);
+        } else if (type === 'fish') {
+            ctx.fillStyle = '#00BFFF'; ctx.fillRect(4, 10, 24, 12);
+            ctx.fillRect(24, 14, 6, 4); ctx.fillStyle = '#000000'; ctx.fillRect(8, 12, 4, 4);
+        } else if (type === 'chicken') {
+            ctx.fillStyle = '#DEB887'; ctx.fillRect(6, 6, 20, 20);
+            ctx.fillRect(2, 10, 8, 12); ctx.fillStyle = '#FFF'; ctx.fillRect(4, 12, 4, 8);
+        }
+    },
+    drawHand: (ctx, frameCount) => {
+        // ... (绘制追逐手逻辑不变)
+        const hand_main = '#FFB800'; const hand_outline = '#303030'; const hand_shadow = '#D99000';
+        const grasp = (Math.floor(frameCount / 15) % 2 === 0);
+        ctx.save(); ctx.translate(-60, -60);
+        ctx.fillStyle = hand_outline; ctx.fillRect(20, 20, 80, 60); ctx.fillStyle = hand_main; ctx.fillRect(24, 24, 72, 52);
+        ctx.fillStyle = hand_outline; ctx.fillRect(40, 80, 40, 20); ctx.fillStyle = hand_main; ctx.fillRect(44, 80, 32, 16);
+        ctx.fillStyle = hand_shadow; ctx.fillRect(44, 84, 32, 12);
+        const finger_len = grasp ? 30 : 50; const finger_y_offset = grasp ? 10 : 0;
+        for (let i = 0; i < 4; i++) {
+            const x = 20 + i * 20;
+            ctx.fillStyle = hand_outline; ctx.fillRect(x - 2, 20 - finger_len - 2 + finger_y_offset, 20, finger_len + 4);
+            ctx.fillStyle = hand_main; ctx.fillRect(x, 20 - finger_len + finger_y_offset, 16, finger_len);
+            ctx.fillStyle = hand_shadow; ctx.fillRect(x, 20 - finger_len + finger_y_offset, 16, 6);
+        }
+        const thumb_x = grasp ? 10 : -10; const thumb_y = grasp ? 30 : 40;
+        ctx.fillStyle = hand_outline; ctx.fillRect(thumb_x - 2, thumb_y - 2, 24, 24); ctx.fillStyle = hand_main; ctx.fillRect(thumb_x, thumb_y, 20, 20);
+        ctx.restore();
+    },
+    drawTile: (ctx, t) => {
+        // ... (绘制地图块逻辑不变)
+        const dx = Math.floor(t.x - camera.x); const dy = Math.floor(t.y - camera.y);
+        if (dx < -TILE_SIZE || dx > canvas.width) return;
+        if (t.type === 'ground' || t.type === 'grass_top') {
+            ctx.fillStyle = ASSETS.ground; ctx.fillRect(dx, dy, t.w, t.h); 
+            if(t.type === 'grass_top') { ctx.fillStyle = ASSETS.grass; ctx.fillRect(dx, dy, t.w, 10); }
+        } else if (t.type === 'brick') { 
+            ctx.fillStyle = ASSETS.brick; ctx.fillRect(dx, dy, t.w, t.h); 
+            ctx.fillStyle = ASSETS.brick_shadow; ctx.fillRect(dx + t.w/2, dy, t.w/2, t.h/2); ctx.fillRect(dx, dy + t.h/2, t.w/2, t.h/2);
+        } else if (t.type.includes('mystery') || t.type === 'chicken_box') { 
+            ctx.fillStyle = ASSETS.mystery; ctx.fillRect(dx, dy, t.w, t.h); 
+            ctx.fillStyle = ASSETS.mystery_shadow; ctx.fillRect(dx, dy + t.h - 6, t.w, 6);
+            const char = (t.type === 'chicken_box' ? '!' : '?');
+            // 修复文字错位：设置基线居中
+            ctx.fillStyle = '#000'; 
+            ctx.font = 'bold 20px "Press Start 2P"'; 
+            ctx.textAlign = 'center'; 
+            ctx.textBaseline = 'middle'; // 垂直居中
+            ctx.fillText(char, dx + t.w/2, dy + t.h/2); 
+            ctx.textBaseline = 'alphabetic'; // 恢复默认
+        } else if (t.type === 'used_box') {
+            ctx.fillStyle = ASSETS.used_box; ctx.fillRect(dx, dy, t.w, t.h);
+            ctx.fillStyle = ASSETS.used_box_shadow; ctx.fillRect(dx, dy + t.h - 6, t.w, 6); ctx.fillRect(dx + t.w - 6, dy, 6, t.h);
+        } else if (t.type === 'spike') {
+            ctx.fillStyle = ASSETS.spike; const h = t.h * 0.8; const w_base = t.w / 3;
+            for(let i=0; i<3; i++) {
+                const ox = dx + i * w_base;
+                ctx.fillRect(ox + w_base * 0.1, dy, w_base * 0.8, h * 0.2); ctx.fillRect(ox + w_base * 0.2, dy + h * 0.2, w_base * 0.6, h * 0.3); ctx.fillRect(ox + w_base * 0.3, dy + h * 0.5, w_base * 0.4, h * 0.5);
+            }
+        } else if (t.type === 'deco_ufo') {
+            ctx.fillStyle = ASSETS.ground; ctx.fillRect(dx, dy, t.w, t.h);
+            ctx.fillStyle = '#B0B0B0'; ctx.fillRect(dx + 10, dy + 10, 20, 10); ctx.fillStyle = '#00FFFF'; ctx.fillRect(dx + 15, dy + 5, 10, 5); ctx.fillStyle = '#FFFF00'; ctx.fillRect(dx + 12, dy + 20, 4, 4); ctx.fillRect(dx + 24, dy + 20, 4, 4);
+        } else if (t.type === 'deco_alien') {
+            ctx.fillStyle = ASSETS.ground; ctx.fillRect(dx, dy, t.w, t.h);
+            ctx.fillStyle = '#00FF00'; ctx.fillRect(dx + 15, dy + 10, 10, 15); ctx.fillRect(dx + 12, dy + 5, 16, 10); ctx.fillStyle = '#000000'; ctx.fillRect(dx + 14, dy + 8, 4, 4); ctx.fillRect(dx + 22, dy + 8, 4, 4); ctx.fillRect(dx + 10, dy + 15, 5, 5); ctx.fillRect(dx + 25, dy + 15, 5, 5);
+        }
+    }
+};
+
+class Player {
+    // ... (Player 类逻辑不变)
+    constructor() {
+        this.baseW = 40; this.baseH = 40; 
+        this.w = this.baseW; this.h = this.baseH;
+        this.x = 100; this.y = 400;
+        this.vx = 0; this.vy = 0;
+        this.speed = SPEED;
+        this.onGround = false;
+        
+        this.isSuper = false; this.superTimer = 0;
+        this.invincible = false; this.invincibleTimer = 0;
+        
+        this.scale = 1.0;
+        this.scaleX = 1.0;
+        this.scaleY = 1.0;
+    }
+
+    update() {
+        this.scaleX += (1 - this.scaleX) * 0.2;
+        this.scaleY += (1 - this.scaleY) * 0.2;
+
+        if (this.isSuper) {
+            this.vx = 12; 
+            this.superTimer--;
+            const rainbowColors = ['#FF0000', '#FF7F00', '#FFFF00', '#00FF00', '#0000FF', '#8B00FF'];
+            const colorIndex = Math.floor(frameCount / 10) % rainbowColors.length; 
+            createParticles(this.x, this.y + this.h/2, rainbowColors[colorIndex], 2);
+            if (this.superTimer <= 0) { this.isSuper = false; this.speed = SPEED; this.vx = 0; }
+        } else {
+            const currentSpeed = SPEED;
+            
+            if (keys.right) { if (this.vx < currentSpeed) this.vx += 1; }
+            if (keys.left) { if (this.vx > -currentSpeed) this.vx -= 1; }
+            
+            this.vx *= FRICTION;
+            if (!keys.right && !keys.left && Math.abs(this.vx) < 0.1) {
+                this.vx = 0;
+            }
+        }
+        
+        this.vy += GRAVITY;
+        if (this.isSuper && this.onGround) {
+            const probeX = this.x + this.w + 10; const probeY = this.y + this.h + 5;
+            let groundAhead = tiles.some(t => t.type !== 'empty' && probeX > t.x && probeX < t.x + t.w && probeY > t.y && probeY < t.y + t.h + 10);
+            if (!groundAhead) this.jump();
+        }
+
+        this.onGround = false;
+        
+        const oldX = this.x;
+
+        this.x += this.vx; this.checkCollisions(true);
+        this.y += this.vy; this.checkCollisions(false);
+        
+        totalDistance += (this.x - oldX);
+        distanceSinceLastReward += (this.x - oldX);
+        
+        if (keysJustPressed.down && this.onGround) { this.checkDownStompTrigger(); keysJustPressed.down = false; }
+        if (keysJustPressed.up) { this.jump(); keysJustPressed.up = false; }
+        if (keys.down && this.vy > 0) { this.vy += GRAVITY * 2; }
+        if (this.x < camera.x) this.x = camera.x;
+        if (this.y > canvas.height + 400) die();
+
+        if (this.invincible) { this.invincibleTimer--; if (this.invincibleTimer <= 0) this.invincible = false; }
+        this.scale = 1 + foodValue * 0.15;
+        this.w = this.baseW * this.scale; this.h = this.baseH * this.scale;
+    }
+
+    jump() { 
+        this.vy = JUMP_FORCE; 
+        this.onGround = false; 
+        this.scaleX = 0.8; 
+        this.scaleY = 1.2; 
+        AudioSys.play('jump'); 
+        createParticles(this.x + this.w/2, this.y + this.h, '#FFF', 3); 
+    }
+
+    checkCollisions(isX) {
+        for (let t of tiles) {
+            if (rectIntersect(this.x, this.y, this.w, this.h, t.x, t.y, t.w, t.h)) {
+                if (t.type === 'empty') continue;
+                
+                if (isX) {
+                    const isMaxSize = foodValue > 10;
+                    
+                    if (this.isSuper || isMaxSize) {
+                        if (['brick', 'mystery_coin', 'mystery_fish', 'chicken_box', 'used_box'].includes(t.type)) {
+                            t.type = 'empty'; createParticles(t.x + t.w/2, t.y + t.h/2, '#FFF', 10); AudioSys.play('hit'); continue;
+                        }
+                    }
+                    if (this.isSuper && t.type === 'spike') continue; 
+                    if (isMaxSize && !this.isSuper && t.type === 'spike') {
+                        if (this.vx > 0) this.x = t.x - this.w; else if (this.vx < 0) this.x = t.x + t.w;
+                        this.vx = 0; this.shrink(); return;
+                    }
+                    
+                    const isContinuousGround = t.type === 'ground' || t.type === 'grass_top';
+
+                    if (isContinuousGround) {
+                        if (this.vx >= 0) { 
+                            continue; 
+                        } else {
+                            this.x = t.x + t.w;
+                            this.vx = 0; 
+                            return; 
+                        }
+                    }
+
+                    if (t.type !== 'spike') { 
+                        if (this.vx > 0) this.x = t.x - this.w; else if (this.vx < 0) this.x = t.x + t.w;
+                        return;
+                    }
+                    
+                    if (t.type === 'spike' && !this.isSuper) {
+                        if (isMaxSize) { this.shrink(); } else { this.shrink(); }
+                        this.vx = 0;
+                        if (this.vx > 0) this.x = t.x - this.w; else if (this.vx < 0) this.x = t.x + t.w;
+                        return;
+                    }
+
+
+                } else { // isY
+                    if (this.vy > 0) {
+                        this.y = t.y - this.h; this.onGround = true; this.vy = 0;
+                        if(this.scaleY > 0.9) { 
+                            this.scaleY = 0.8; 
+                            this.scaleX = 1.2; 
+                        }
+                    } else if (this.vy < 0) {
+                        this.y = t.y + t.h; this.vy = 0;
+                        const isMaxSize = foodValue > 10;
+                        if (this.isSuper || isMaxSize) {
+                            if (t.type.includes('mystery') || t.type === 'chicken_box') { 
+                                handleBoxHit(t); 
+                            } else if (['brick', 'used_box'].includes(t.type)) {
+                                t.type = 'empty'; createParticles(t.x + t.w/2, t.y + t.h/2, '#FFF', 10); AudioSys.play('hit');
+                            }
+                        } else {
+                            if (t.type === 'spike') { this.shrink(); this.vy = 5; }
+                            else if (t.type.includes('mystery') || t.type === 'chicken_box') { handleBoxHit(t); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    checkDownStompTrigger() {
+        const probeY = this.y + this.h + 1; 
+        for (let t of tiles) {
+            if ((t.type.includes('mystery') || t.type === 'chicken_box') && rectIntersect(this.x, probeY, this.w, 1, t.x, t.y, t.w, t.h)) {
+                 handleBoxHit(t); createParticles(t.x + t.w/2, t.y + t.h/2, ASSETS.mystery, 5); break;
+            }
+        }
+    }
+
+    draw() {
+        // ... (Player 绘制逻辑不变)
+        if (this.invincible && Math.floor(frameCount / 4) % 2 === 0) return;
+        const dx = Math.floor(this.x - camera.x);
+        const dy = Math.floor(this.y - camera.y);
+        
+        ctx.save();
+        ctx.translate(dx + this.w/2, dy + this.h/2);
+        ctx.scale(this.scale * this.scaleX, this.scale * this.scaleY);
+        
+        if (customPlayerImg) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.beginPath();
+            ctx.arc(0, 0, this.baseW/2, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(customPlayerImg, -this.baseW/2, -this.baseH/2, this.baseW, this.baseH);
+            ctx.imageSmoothingEnabled = false;
+
+            if (this.isSuper) {
+                ctx.globalCompositeOperation = 'overlay';
+                ctx.fillStyle = `hsl(${Math.floor(frameCount / 10) * 20 % 360}, 100%, 50%)`;
+                ctx.fillRect(-this.baseW/2, -this.baseH/2, this.baseW, this.baseH);
+                ctx.globalCompositeOperation = 'source-over';
+            }
+        } else {
+            const r = this.baseW / 2;
+            const ballColor = this.isSuper ? `hsl(${Math.floor(frameCount / 10) * 20 % 360}, 100%, 60%)` : '#FF4500';
+            
+            ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); 
+            ctx.fillStyle = ballColor; ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(-r*0.3, -r*0.3, r*0.3, 0, Math.PI*2); ctx.fill();
+        }
+
+        ctx.restore();
+    }
+    
+    eatFood(value) { foodValue += value; AudioSys.play('powerup'); createParticles(this.x + this.w/2, this.y + this.h/2, '#FFD700', 10); }
+    getSuper() { 
+        this.isSuper = true; this.superTimer = 900; AudioSys.play('powerup'); 
+        this.invincible = true; this.invincibleTimer = 900; 
+    }
+    shrink() {
+        if (this.invincible || this.isSuper) return; 
+        if (foodValue > 0) { foodValue = Math.max(0, foodValue - 6); this.invincible = true; this.invincibleTimer = 60; AudioSys.play('hit'); }
+        else { die(); }
+    }
+}
+
+class Enemy {
+    // ... (Enemy 类逻辑不变)
+    constructor(x, y) { this.x = x; this.y = y; this.w = 36; this.h = 36; this.vx = -3; this.alive = true; }
+    update() {
+        if (!this.alive) return;
+        const nextX = this.x + this.vx;
+        let hittingWall = tiles.some(t => t.type !== 'empty' && t.type !== 'spike' && rectIntersect(nextX, this.y, this.w, this.h - 2, t.x, t.y, t.w, t.h));
+        const probeX = this.x + (this.vx > 0 ? this.w + 2 : - 2); const probeY = this.y + this.h + 5;
+        let groundAhead = tiles.some(t => (t.type === 'ground' || t.type === 'grass_top' || t.type === 'brick' || t.type === 'used_box') && probeX > t.x && probeX < t.x + t.w && probeY > t.y && probeY < t.y + t.h + 10);
+        if (hittingWall || !groundAhead) this.vx *= -1; else this.x += this.vx;
+
+        if (rectIntersect(player.x, player.y, player.w, player.h, this.x, this.y, this.w, this.h)) {
+            if (player.isSuper) { this.die(); } 
+            else if (player.vy > 0 && player.y + player.h < this.y + this.h/2) { this.die(); player.vy = -7; } 
+            else if (!player.invincible) { player.shrink(); }
+        }
+    }
+    die() { this.alive = false; score += 100; AudioSys.play('hit'); createParticles(this.x+this.w/2, this.y+this.h/2, '#8B4513', 10); } // 屎黄色粒子
+    draw() {
+        if (!this.alive) return;
+        const dx = Math.floor(this.x - camera.x); const dy = Math.floor(this.y - camera.y);
+        ctx.font = '36px "Segoe UI Emoji"'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText('💩', dx - 2, dy); 
+    }
+}
+
+class ChaserHand {
+    constructor() { 
+        this.w = 120; 
+        this.h = 120; 
+        // 修复1：出生位置改为相对于玩家身后 400px，确保开局安全距离
+        this.x = player.x - 400; 
+        this.y = currentGroundY - TILE_SIZE * 2; 
+        this.vx = 0; 
+        this.minSpeed = 2; // 降低初始最小速度 (原为3)
+        this.maxSpeed = 8; // 降低最大冲刺速度 (原为10)
+    }
+
+    update() {
+        const lerpFactor = player.isSuper ? 0.005 : 0.02; // 降低加速度，动作更平滑
+        
+        // 修复2：目标位置改为保持在玩家身后 300px
+        // 这样手会悬停在屏幕左侧边缘，而不是紧贴玩家背后
+        const targetX = player.x - 300; 
+
+        // 基础速度随距离缓慢增加
+        const currentMinSpeed = this.minSpeed + Math.floor(totalDistance / TILE_SIZE) * 0.0005;
+        
+        // 修复3：只有当手完全掉出屏幕左侧很远时，才触发强制追赶
+        if (this.x < camera.x - 200) {
+            this.vx = this.maxSpeed + 1; // 追赶速度
+        } else {
+             // 正常 Lerp 追逐
+            const diffX = targetX - this.x;
+            this.vx += diffX * lerpFactor;
+            
+            // 限制速度范围
+            if (this.vx > this.maxSpeed) this.vx = this.maxSpeed;
+            if (this.vx < currentMinSpeed) this.vx = currentMinSpeed;
+        }
+
+        this.x += this.vx;
+
+        // Y 轴缓慢跟随玩家
+        let targetY = player.y - this.h / 2; 
+        this.y += (targetY - this.y) * 0.05;
+    }
+    draw() {
+        const dx = Math.floor(this.x - camera.x); const dy_cam = Math.floor(this.y - camera.y);
+        ctx.save(); ctx.translate(dx + this.w / 2, dy_cam + this.h / 2); PixelDrawer.drawHand(ctx, frameCount); ctx.restore();
+    }
+    checkCollision(player) { return rectIntersect(player.x, player.y, player.w, player.h, this.x, this.y, this.w, this.h); }
+}
+
+class Item {
+    // ... (Item 类逻辑不变)
+    constructor(x, y, type) { this.x = x; this.y = y; this.w = 30; this.h = 30; this.type = type; this.collected = false; this.dy = 0; }
+    update() {
+        if (this.collected) return;
+        this.dy = Math.sin(frameCount * 0.1) * 5; 
+        if (rectIntersect(player.x, player.y, player.w, player.h, this.x, this.y + this.dy, this.w, this.h)) {
+            this.collected = true;
+            if (this.type === 'coin') { score += 10; AudioSys.play('coin'); }
+            else if (this.type === 'can') { player.eatFood(1); score += 50; }
+            else if (this.type === 'fish') { player.eatFood(3); score += 50; }
+            else if (this.type === 'chicken') { player.getSuper(); score += 200; }
+        }
+    }
+    draw() {
+        if (this.collected) return;
+        const dx = Math.floor(this.x - camera.x); const dy = Math.floor(this.y + this.dy - camera.y);
+        ctx.save(); ctx.translate(dx, dy); PixelDrawer.drawItem(ctx, this.type); ctx.restore();
+    }
+}
+
+class Particle {
+    // ... (Particle 类逻辑不变)
+    constructor(x, y, color) { this.x=x; this.y=y; this.vx=(Math.random()-0.5)*6; this.vy=(Math.random()-0.5)*6; this.life=30; this.color=color; }
+    update() { this.x+=this.vx; this.y+=this.vy; this.life--; }
+    draw() { const dx=this.x-camera.x; const dy=this.y-camera.y; ctx.fillStyle=this.color; ctx.globalAlpha=this.life/30; ctx.fillRect(dx,dy,4,4); ctx.globalAlpha=1; }
+}
+
+function rectIntersect(x1, y1, w1, h1, x2, y2, w2, h2) { return x2 < x1 + w1 && x2 + w2 > x1 && y2 < y1 + h1 && y2 + h2 > y1; }
+function handleBoxHit(tile) {
+    if (tile.type === 'mystery_coin') spawnItem(tile.x, tile.y - TILE_SIZE, 'can'); 
+    else if (tile.type === 'mystery_fish') spawnItem(tile.x, tile.y - TILE_SIZE, 'fish');
+    else if (tile.type === 'chicken_box') spawnItem(tile.x, tile.y - TILE_SIZE, 'chicken');
+    tile.type = 'used_box'; AudioSys.play('coin');
+}
+function spawnItem(x, y, type) { items.push(new Item(x + TILE_SIZE/2 - 15, y, type)); }
+
+function createParticles(x, y, color, count) { for(let i=0; i<count; i++) particles.push(new Particle(x, y, color)); }
+
+// 地图生成逻辑 (不变)
+function generateColumn(colX) {
+    if (generatedCols.has(colX)) return;
+    if (!isRewardMode && distanceSinceLastReward >= DISTANCE_TO_REWARD) {
+        isRewardMode = true;
+        rewardEndDistance = colX + REWARD_LENGTH;
+        distanceSinceLastReward = 0; 
+        platformLength = Math.floor(REWARD_LENGTH / TILE_SIZE) - 1; 
+        platformY = currentGroundY; 
+        gapLength = 0;
+    }
+    if (isRewardMode && colX >= rewardEndDistance) {
+        isRewardMode = false;
+        platformLength = 0; 
+    }
+    if (isRewardMode) {
+        tiles.push({x: colX, y: currentGroundY, w:TILE_SIZE, h:TILE_SIZE, type:'grass_top'});
+        for (let y = currentGroundY + TILE_SIZE; y < canvas.height + TILE_SIZE * 3; y += TILE_SIZE) { 
+            tiles.push({x: colX, y: y, w:TILE_SIZE, h:TILE_SIZE, type: 'ground'});
+        }
+        spawnItem(colX, currentGroundY - TILE_SIZE, 'can'); 
+        generatedCols.add(colX);
+        return;
+    }
+    tiles.push({x: colX, y: SPIKE_Y, w:TILE_SIZE, h:TILE_SIZE, type:'spike'});
+    
+    if (gapLength > 0) { 
+        gapLength--; 
+    } 
+    else if (platformLength > 0) {
+        const type = Math.random() > 0.1 ? 'brick' : (Math.random() > 0.3 ? 'mystery_fish' : 'chicken_box');
+        tiles.push({x: colX, y: platformY, w:TILE_SIZE, h:TILE_SIZE, type: type});
+        if (Math.random() < 0.1) spawnItem(colX, platformY - TILE_SIZE, 'can');
+        platformLength--;
+    } else {
+        tiles.push({x: colX, y: currentGroundY, w:TILE_SIZE, h:TILE_SIZE, type:'grass_top'});
+        for (let y = currentGroundY + TILE_SIZE; y < canvas.height + TILE_SIZE * 3; y += TILE_SIZE) { 
+            let tileType = (y > currentGroundY + TILE_SIZE && Math.random() < 0.02) ? (Math.random() > 0.5 ? 'deco_ufo' : 'deco_alien') : 'ground';
+            tiles.push({x: colX, y: y, w:TILE_SIZE, h:TILE_SIZE, type: tileType});
+        }
+        if (Math.random() < 0.05) enemies.push(new Enemy(colX, currentGroundY - TILE_SIZE));
+        const r = Math.random();
+        if (r < 0.05 && colX > TILE_SIZE * 10) { gapLength = Math.floor(Math.random() * 3) + 2; } 
+        else if (r < 0.15) { platformLength = Math.floor(Math.random() * 5) + 3; platformY = (Math.random() > 0.5 ? TILE_SIZE * 14 : TILE_SIZE * 10); }
+    }
+    generatedCols.add(colX);
+}
+
+function generateChunk(startX, endX) {
+    const startCol = Math.floor(startX / TILE_SIZE) * TILE_SIZE;
+    const endCol = Math.floor(endX / TILE_SIZE) * TILE_SIZE;
+    for (let x = startCol; x <= endCol; x += TILE_SIZE) { generateColumn(x); }
+}
+
+function resetForRetry() {
+    tiles = []; items = []; enemies = []; particles = []; generatedCols.clear();
+    foodValue = 0; player.x = 100; player.y = 400; player.vx=0; player.vy=0; player.isSuper = false; 
+
+    // --- 关键修复 1: 立即设置 Camera X 和 Y ---
+    // X轴：将相机强制设置到玩家身后30%的起始位置
+    let targetX = player.x - canvas.width * 0.3; 
+    if (targetX < 0) targetX = 0; 
+    camera.x = targetX; // 强制设置 X
+    // Y轴：根据地面高度设置相机
+    calcCameraY(); // 强制设置 Y
+    // ------------------------------------------
+
+    currentGroundY = TILE_SIZE * 18; platformLength = 0; gapLength = 0;
+    
+    // 确保 player 优先初始化
+    if (!player) player = new Player(); 
+    
+    // --- 关键修复 2: 在 Camera X 设置后初始化 chaserHand ---
+    chaserHand = new ChaserHand();
+    // ----------------------------------------------------
+    
+    // 重置距离计数器
+    totalDistance = 0;
+    distanceSinceLastReward = 0;
+    isRewardMode = false;
+    rewardEndDistance = 0;
+
+    generateChunk(0, canvas.width * 2);
+}
+
+function initGame() {
+    AudioSys.init(); resize();
+    if (animationId) { cancelAnimationFrame(animationId); animationId = null; }
+    score = 0; lives = 3; foodValue = 0; 
+    
+    // 确保 player 优先初始化 (防止 player 访问 undefined 属性)
+    player = new Player(); 
+    
+    // 重置所有状态，包括摄像机和追逐手
+    resetForRetry(); 
+    
+    gameState = 'PLAYING';
+    document.getElementById('menu-overlay').classList.add('hidden');
+    loop();
+}
+
+function die() {
+    lives--; AudioSys.play('hit');
+    if (lives > 0) { resetForRetry(); }
+    else {
+        gameState = 'GAMEOVER';
+        const menuOverlay = document.getElementById('menu-overlay');
+        if (menuOverlay) {
+            const titleEl = menuOverlay.querySelector('h1');
+            const descEl = menuOverlay.querySelector('.desc-text');
+            const startBtn = document.getElementById('start-btn');
+            
+            if (titleEl) titleEl.innerText = "💀 游戏结束";
+            if (descEl) descEl.innerHTML = `最终得分: ${score} <br> 总距离: ${Math.floor(totalDistance / TILE_SIZE)} M`;
+            if (startBtn) startBtn.innerText = "重新开始";
+            
+            menuOverlay.classList.remove('hidden');
+        }
+        
+        if (animationId) { cancelAnimationFrame(animationId); animationId = null; }
+    }
+}
+
+// 单独计算固定Y轴位置
+function calcCameraY() {
+    const groundScreenPos = canvas.height * 0.8; 
+    camera.y = currentGroundY - groundScreenPos;
+}
+
+function update() {
+    if (gameState !== 'PLAYING') return;
+    frameCount++; 
+    player.update(); 
+    chaserHand.update();
+    
+    // X轴跟随（平滑过渡）
+    let targetX = player.x - canvas.width * 0.3; 
+    if (targetX < 0) targetX = 0; 
+    camera.x += (targetX - camera.x) * 0.1;
+    
+    generateChunk(camera.x, camera.x + canvas.width + CHUNK_AHEAD);
+    const cullX = camera.x - canvas.width;
+    tiles = tiles.filter(t => t.x + t.w > cullX);
+    items = items.filter(i => i.x + i.w > cullX || i.collected === false);
+    enemies = enemies.filter(e => e.x + e.w > cullX || e.alive === false);
+    particles = particles.filter(p => p.x > cullX);
+    generatedCols.forEach(x => { if (x + TILE_SIZE < cullX) generatedCols.delete(x); });
+    enemies.forEach(e => e.update()); items.forEach(i => i.update());
+    particles.forEach((p, i) => { p.update(); if (p.life <= 0) particles.splice(i, 1); });
+    
+    // 检查追逐手碰撞 (放在最后，以防玩家在同一帧内死亡)
+    if (chaserHand.checkCollision(player) && !player.isSuper) { die(); }
+    
+    // --- HUD 更新 (不变) ---
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const fishEl = document.getElementById('fish-count');
+    const distSpan = document.getElementById('distance');
+    const distHud = document.getElementById('distance-hud');
+
+    if (scoreEl) scoreEl.innerText = score; 
+    if (livesEl) livesEl.innerText = lives; 
+    if (fishEl) fishEl.innerText = foodValue;
+
+    if (distHud) {
+        if (isRewardMode) {
+            distHud.style.backgroundColor = 'rgba(255, 100, 0, 0.7)';
+            distHud.style.color = '#FFF';
+            distHud.innerHTML = '奖励路线！快吃罐头！'; 
+        } else {
+            distHud.style.backgroundColor = 'rgba(0, 0, 0, 0.4)';
+            distHud.style.color = '#FFD700';
+            
+            const currentDistanceInMeters = Math.floor(totalDistance / TILE_SIZE);
+            const progress = Math.min(100, Math.floor((distanceSinceLastReward / DISTANCE_TO_REWARD) * 100));
+            const distanceText = `${currentDistanceInMeters} M (${progress}%)`;
+            
+            if (distSpan) {
+                distSpan.innerText = distanceText;
+            } else {
+                distHud.innerHTML = `距离: <span id="distance">${distanceText}</span>`;
+            }
+        }
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#60a5fa'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // 背景文字 (视差滚动)
+    ctx.save(); ctx.fillStyle = 'rgba(0, 0, 0, 0.08)'; ctx.font = 'bold 50px "Press Start 2P"'; ctx.textAlign = 'center';
+    const parallaxX = Math.floor(camera.x * 0.3); const text = "鸡腿大王喵大冒险";
+    for (let y = 100; y < canvas.height; y += 200) {
+        let x_start = ((-parallaxX + y * 2) % 600) - 600;
+        for (let x = x_start; x < canvas.width + 600; x += 600) { ctx.fillText(text, x, y); }
+    }
+    ctx.restore();
+    if (player.isSuper) {
+        ctx.save(); ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        for (let i = 0; i < 50; i++) {
+            const x = ((Math.random() * canvas.width * 2) - (frameCount * 40) % (canvas.width * 2)); 
+            const y = Math.random() * canvas.height; const w = Math.random() * 30 + 10; ctx.fillRect(x, y, w, 2); 
+        }
+        ctx.restore();
+    }
+    tiles.forEach(t => PixelDrawer.drawTile(ctx, t));
+    items.forEach(i => i.draw()); enemies.forEach(e => e.draw()); particles.forEach(p => p.draw());
+    if (gameState === 'PLAYING') player.draw();
+    
+    // 确保追逐手在游戏运行时绘制
+    if (gameState !== 'MENU') chaserHand.draw(); 
+}
+
+function loop() { if (gameState === 'MENU' || gameState === 'GAMEOVER') return; update(); draw(); animationId = requestAnimationFrame(loop); }
+function resize() { 
+    canvas.width = window.innerWidth; 
+    canvas.height = window.innerHeight; 
+    calcCameraY(); // 屏幕大小改变时重新计算Y轴位置
+    if(gameState === 'PLAYING') generateChunk(camera.x, camera.x + canvas.width + CHUNK_AHEAD); 
+}
+
+window.addEventListener('resize', resize);
+window.addEventListener('keydown', e => {
+    if (gameState !== 'PLAYING') return;
+    if (['ArrowRight','KeyD'].includes(e.code)) keys.right = true;
+    if (['ArrowLeft','KeyA'].includes(e.code)) keys.left = true;
+    if (['ArrowUp','Space','KeyW'].includes(e.code)) { if (!keys.up) keysJustPressed.up = true; keys.up = true; }
+    if (['ArrowDown','KeyS'].includes(e.code)) { if (!keys.down) keysJustPressed.down = true; keys.down = true; } 
+});
+window.addEventListener('keyup', e => {
+    if (['ArrowRight','KeyD'].includes(e.code)) keys.right = false;
+    if (['ArrowLeft','KeyA'].includes(e.code)) keys.left = false;
+    if (['ArrowUp','Space','KeyW'].includes(e.code)) keys.up = false;
+    if (['ArrowDown','KeyS'].includes(e.code)) keys.down = false;
+});
+
+// 图片上传与预览逻辑 (不变)
+const uploadInput = document.getElementById('upload-input');
+const previewCanvas = document.getElementById('preview-canvas');
+const pCtx = previewCanvas ? previewCanvas.getContext('2d') : null; 
+
+function drawDefaultPreview() {
+    if (!pCtx) return;
+    pCtx.clearRect(0, 0, 300, 300); 
+    pCtx.fillStyle = '#FF4500'; pCtx.beginPath(); pCtx.arc(150, 150, 150, 0, Math.PI*2); pCtx.fill();
+    pCtx.fillStyle = '#FFF'; pCtx.fillRect(40, 140, 220, 20); pCtx.fillRect(140, 40, 20, 220);
+}
+drawDefaultPreview();
+
+if (uploadInput) {
+    uploadInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file && pCtx) { 
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    customPlayerImg = img;
+                    pCtx.clearRect(0, 0, 300, 300);
+                    pCtx.save();
+                    pCtx.beginPath(); pCtx.arc(150, 150, 150, 0, Math.PI*2); pCtx.clip();
+                    pCtx.drawImage(img, 0, 0, 300, 300);
+                    pCtx.restore();
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(file);
+        }
+    });
+}
+
+// 触摸控制 (不变)
+const setupControls = () => {
+    const bindControl = (id, key, isAction = false) => {
+        const el = document.getElementById(id); if (!el) return;
+        const handleStart = (e) => { e.preventDefault(); keys[key] = true; el.classList.add('active'); if (isAction) keysJustPressed[key] = true; };
+        const handleEnd = (e) => { e.preventDefault(); keys[key] = false; el.classList.remove('active'); };
+        el.addEventListener('touchstart', handleStart, { passive: false });
+        el.addEventListener('touchend', handleEnd, { passive: false });
+        el.addEventListener('touchcancel', handleEnd, { passive: false });
+    };
+    bindControl('btn-left', 'left'); bindControl('btn-right', 'right');
+    bindControl('btn-jump', 'up', true); bindControl('btn-down', 'down', true); 
+};
+const startBtn = document.getElementById('start-btn');
+if (startBtn) startBtn.addEventListener('click', initGame);
+setupControls(); resize();
+</script>
+</body>
+</html>
